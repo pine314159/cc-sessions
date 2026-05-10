@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>autoplan restore point</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0b1020;
+      --panel: #121933;
+      --panel-2: #0f1730;
+      --text: #e8edf7;
+      --muted: #a8b3cf;
+      --border: rgba(255,255,255,0.12);
+      --accent: #7cc4ff;
+      --accent-2: #8ef0c1;
+      --code: #0a1227;
+      --shadow: 0 10px 30px rgba(0,0,0,0.24);
+      --max: 1380px;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f4f7fb;
+        --panel: #ffffff;
+        --panel-2: #f7faff;
+        --text: #152033;
+        --muted: #5f6e86;
+        --border: rgba(21,32,51,0.12);
+        --accent: #0b67d0;
+        --accent-2: #0d8a63;
+        --code: #f2f6fc;
+        --shadow: 0 10px 30px rgba(18,34,68,0.08);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font: 16px/1.7 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif; background: var(--bg); color: var(--text); }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button { font: inherit; }
+    .shell { max-width: var(--max); margin: 0 auto; padding: 24px; }
+    .hero { margin-bottom: 24px; padding: 28px; border: 1px solid var(--border); background: linear-gradient(180deg, var(--panel), var(--panel-2)); border-radius: 20px; box-shadow: var(--shadow); }
+    .hero h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.2; }
+    .hero p { margin: 8px 0 0; color: var(--muted); max-width: 900px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .card { border: 1px solid var(--border); background: var(--panel); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow); }
+    .card h2, .card h3 { margin-top: 0; }
+    .big-card { margin-bottom: 18px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
+    .controls button { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 999px; padding: 8px 14px; cursor: pointer; box-shadow: var(--shadow); }
+    .controls button:hover { border-color: var(--accent); }
+    .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
+    .toc { position: sticky; top: 18px; max-height: calc(100vh - 36px); overflow: auto; }
+    .toc h2 { margin: 0 0 12px; font-size: 18px; }
+    .toc-item { display: block; padding: 8px 10px; margin: 2px 0; border-radius: 10px; color: var(--muted); }
+    .toc-item:hover { background: rgba(127, 180, 255, 0.12); color: var(--text); text-decoration: none; }
+    .toc-item.l1 { font-weight: 700; color: var(--text); }
+    .toc-item.l2 { padding-left: 18px; }
+    .toc-item.l3 { padding-left: 30px; font-size: 14px; }
+    .toc-item.l4 { padding-left: 42px; font-size: 13px; }
+    .doc { border: 1px solid var(--border); background: var(--panel); border-radius: 20px; padding: 28px 32px; box-shadow: var(--shadow); min-width: 0; }
+    .doc h1, .doc h2, .doc h3, .doc h4, .doc h5, .doc h6 { scroll-margin-top: 20px; line-height: 1.3; }
+    .doc h1 { font-size: 34px; margin-top: 0; }
+    .doc h2 { font-size: 24px; margin-top: 38px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .doc h3 { font-size: 20px; margin-top: 30px; }
+    .doc p, .doc li { color: var(--text); }
+    .doc ul, .doc ol { padding-left: 24px; }
+    .doc blockquote { margin: 18px 0; padding: 4px 16px; border-left: 4px solid var(--accent); background: rgba(127, 180, 255, 0.08); border-radius: 8px; }
+    .doc code { padding: 0.14em 0.38em; border-radius: 6px; background: var(--code); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.95em; }
+    .code-block { margin: 16px 0; padding: 16px; overflow: auto; border-radius: 14px; border: 1px solid var(--border); background: var(--code); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.55; white-space: pre; }
+    .table-wrap { overflow: auto; margin: 18px 0; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    th, td { border: 1px solid var(--border); padding: 10px 12px; vertical-align: top; text-align: left; }
+    th { background: rgba(127, 180, 255, 0.08); }
+    .footer-note { color: var(--muted); font-size: 14px; margin-top: 18px; }
+    .foldable { margin: 8px 0 12px; }
+    .doc-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .fold-toggle { flex: none; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 13px; }
+    .fold-toggle:hover { color: var(--text); border-color: var(--accent); }
+    .collapsible-body.is-collapsed { display: none; }
+    .foldable.folded > .doc-heading .fold-toggle { color: var(--accent); }
+    .diagram-card { margin: 18px 0; padding: 16px 18px; border: 1px solid var(--border); border-radius: 16px; background: linear-gradient(180deg, rgba(127, 180, 255, 0.08), rgba(127, 180, 255, 0.03)); }
+    .diagram-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .diagram-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .diagram-toggle { border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 13px; }
+    .diagram-toggle:hover { color: var(--text); border-color: var(--accent); }
+    .mermaid-host { padding: 12px; border-radius: 12px; background: rgba(127, 180, 255, 0.06); overflow: auto; }
+    .mermaid-host svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+    .diagram-source { margin: 12px 0 0; padding: 14px; overflow: auto; border-radius: 12px; border: 1px solid var(--border); background: var(--code); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; white-space: pre; }
+    .diagram-source.is-hidden { display: none; }
+    .diagram-error { margin: 12px 0 0; color: #ff8f8f; font-size: 14px; }
+    .diagram-error[hidden] { display: none; }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .toc { position: relative; top: 0; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <section class="hero">
+      <h1>autoplan restore point · HTML 阅读版</h1>
+      <p>更适合浏览、跳转、扫重点。左侧目录可直接跳章节；上方卡片先讲这份 restore 文档是什么，再进完整计划快照。现已支持章节折叠，Markdown 里的 Mermaid 图也会直接渲染。</p>
+    </section>
+    <section class="summary-grid"><article class="card"><h2>这份文档是什么</h2><p>这是 <code>/autoplan</code> 的 restore point：上半部说明怎么重跑，下半部是当时的计划快照。</p></article><article class="card"><h2>快照时间</h2><p>2026-05-06T13:36:14Z | Branch: master | Commit: no-commit</p></article><article class="card"><h2>当时主线</h2><p>选 <strong>Approach B: SQLite FTS + fzf 预览器</strong>。</p></article></section><section class="overview card big-card"><h2>快速读法</h2><ol><li>先看 <strong>Re-run Instructions</strong>，知道 restore 文档用途。</li><li>再看 <strong>Problem Statement</strong> 和 <strong>Recommended Approach</strong>，抓住计划目标和主线。</li><li>最后扫 <strong>Core Design</strong>、<strong>Success Criteria</strong>、<strong>Next Steps</strong>，判断实现路径。</li></ol><h3>一句话问题定义</h3><p>用户大部分场景在终端里使用 Claude Code。当前痛点不是不会继续当前会话，而是<strong>历史对话难找</strong>：经常只记得“聊过某个话题”，却不知道 session ID，也不知道具体在哪个项目目录下。桌面版 Claude 侧边栏可以浏览历史对话，终端里缺少一个同样顺手的入口。 目标不是做另一个聊天界面，而是做一个<strong>终端里的历史会话找回器</strong>：按模糊记忆、关键词、项目、时间、分支快速找回旧上下文，并能立刻打开、复制或直接继续该 session。</p><h3>当时成功标准</h3><ul><li>在约 200 个 sessions、19 个项目数据规模下，首轮全量建索引目标小于 5 秒，已建索引后的查询结果在 300ms 内返回</li><li>用户无须知道 session ID，也能在 3-10 秒内找回目标历史对话</li><li>列表移动 1-2 次内，preview 足够让用户认出目标 session</li></ul></section>
+    <section class="controls" aria-label="章节折叠控制">
+      <button type="button" data-action="expand-all">全部展开</button>
+      <button type="button" data-action="collapse-h2">折叠二级章节</button>
+      <button type="button" data-action="collapse-h3">折叠三级章节</button>
+    </section>
+    <div class="layout">
+      <aside class="toc card">
+        <h2>目录</h2>
+        <a class="toc-item l1" href="#autoplan-restore-point">/autoplan Restore Point</a>
+<a class="toc-item l2" href="#re-run-instructions">Re-run Instructions</a>
+<a class="toc-item l2" href="#original-plan-state">Original Plan State</a>
+<a class="toc-item l1" href="#design-claude-code-终端历史对话浏览器">Design: Claude Code 终端历史对话浏览器</a>
+<a class="toc-item l2" href="#problem-statement">Problem Statement</a>
+<a class="toc-item l2" href="#what-makes-this-cool">What Makes This Cool</a>
+<a class="toc-item l2" href="#constraints">Constraints</a>
+<a class="toc-item l2" href="#premises">Premises</a>
+<a class="toc-item l2" href="#cross-model-perspective">Cross-Model Perspective</a>
+<a class="toc-item l2" href="#approaches-considered">Approaches Considered</a>
+<a class="toc-item l3" href="#approach-a-直接扫-jsonl-fzf">Approach A: 直接扫 JSONL + fzf</a>
+<a class="toc-item l3" href="#approach-b-sqlite-fts-fzf-预览器">Approach B: SQLite FTS + fzf 预览器</a>
+<a class="toc-item l3" href="#approach-c-session-卡片快切器-按需深搜">Approach C: Session 卡片快切器 + 按需深搜</a>
+<a class="toc-item l2" href="#recommended-approach">Recommended Approach</a>
+<a class="toc-item l2" href="#architecture-sketch">Architecture Sketch</a>
+<a class="toc-item l2" href="#core-design">Core Design</a>
+<a class="toc-item l3" href="#v1-数据边界">V1 数据边界</a>
+<a class="toc-item l3" href="#索引落盘路径">索引落盘路径</a>
+<a class="toc-item l3" href="#sqlite-schema">SQLite schema</a>
+<a class="toc-item l3" href="#抽取规则">抽取规则</a>
+<a class="toc-item l3" href="#排序与召回">排序与召回</a>
+<a class="toc-item l3" href="#命令层与交互动作">命令层与交互动作</a>
+<a class="toc-item l3" href="#更新策略与异常路径">更新策略与异常路径</a>
+<a class="toc-item l3" href="#平台约束">平台约束</a>
+<a class="toc-item l3" href="#状态矩阵">状态矩阵</a>
+<a class="toc-item l2" href="#terminal-ux-sketch">Terminal UX Sketch</a>
+<a class="toc-item l2" href="#open-questions">Open Questions</a>
+<a class="toc-item l2" href="#test-matrix">Test Matrix</a>
+<a class="toc-item l2" href="#success-criteria">Success Criteria</a>
+<a class="toc-item l2" href="#distribution-plan">Distribution Plan</a>
+<a class="toc-item l3" href="#phase-1-原型">Phase 1: 原型</a>
+<a class="toc-item l3" href="#phase-2-可分享版本">Phase 2: 可分享版本</a>
+<a class="toc-item l3" href="#cicd">CI/CD</a>
+<a class="toc-item l2" href="#next-steps">Next Steps</a>
+<a class="toc-item l2" href="#reviewer-concerns">Reviewer Concerns</a>
+<a class="toc-item l2" href="#what-i-noticed-about-how-you-think">What I noticed about how you think</a>
+      </aside>
+      <main class="doc">
+        <h1 id="autoplan-restore-point">/autoplan Restore Point</h1><p>Captured: 2026-05-06T13:36:14Z | Branch: master | Commit: no-commit</p><h2 id="re-run-instructions">Re-run Instructions</h2><ol><li>Copy &quot;Original Plan State&quot; below back to your plan file</li><li>Invoke /autoplan</li></ol><h2 id="original-plan-state">Original Plan State</h2><h1 id="design-claude-code-终端历史对话浏览器">Design: Claude Code 终端历史对话浏览器</h1><p>Generated by /office-hours on 2026-05-05 Branch: master Repo: local/cc-sessions Status: DRAFT Mode: Builder</p><h2 id="problem-statement">Problem Statement</h2><p>用户大部分场景在终端里使用 Claude Code。当前痛点不是不会继续当前会话，而是<strong>历史对话难找</strong>：经常只记得“聊过某个话题”，却不知道 session ID，也不知道具体在哪个项目目录下。桌面版 Claude 侧边栏可以浏览历史对话，终端里缺少一个同样顺手的入口。</p><p>目标不是做另一个聊天界面，而是做一个<strong>终端里的历史会话找回器</strong>：按模糊记忆、关键词、项目、时间、分支快速找回旧上下文，并能立刻打开、复制或直接继续该 session。</p><h2 id="what-makes-this-cool">What Makes This Cool</h2><p>最有意思地方不是“终端里也有个列表”，而是：</p><ul><li>你不需要记住 session ID</li><li>你甚至不需要记住精确关键词</li><li>你只要记得“那次 Redis timeout”“上周 React hydration 那次”这种模糊线索</li><li>工具就能把候选缩到很少几个，并让你一眼认出来</li></ul><p>这让终端第一次拥有接近桌面侧边栏的“历史可见性”，但交互仍然保持 CLI 风格。</p><h2 id="constraints">Constraints</h2><ul><li>终端优先，交互偏向 <code>fzf</code> 风格</li><li>历史数据来自本地 <code>~/.claude/projects/*<em>/</em>.jsonl</code></li><li>第一版只做本地读取、本地索引、本地搜索</li><li>不依赖 session ID 作为输入前提</li><li>第一版不做云同步、不做服务端</li><li>第一版不做重型全屏 TUI 框架</li><li>第一版要先解决“找得到 + 认得出 + 打得开”</li></ul><h2 id="premises">Premises</h2><ol><li>核心问题不是“没有更漂亮界面”，而是“不知道 session ID 时，如何找回旧对话”。</li><li>第一版应该完全本地化：直接读取 <code>~/.claude/projects/*<em>/</em>.jsonl</code>，本地解析、本地索引、本地搜索。</li><li>比“纯搜索能力”更关键的是<strong>结果可判别性</strong>：标题、摘要、命中片段、时间线要帮助用户一眼认出目标会话。</li><li>交付形态应该是终端命令，先把“秒找、预览、打开/复制”做对，再决定是否升级为更完整交互壳子。</li></ol><h2 id="cross-model-perspective">Cross-Model Perspective</h2><p>独立 Codex 观点和本次讨论高度一致，但它把一个点说得更狠：</p><ul><li>我们原来强调“检索质量比花哨界面更重要”</li><li>Codex 认为这还不够准确，真正关键是<strong>可判别性</strong></li><li>原因是 Claude Code transcript 天然没有好标题</li><li>即使召回对了 20 个 session，用户还是可能不知道该点哪个</li></ul><p>Codex 给出的原型方向：</p><ul><li><code>Python + SQLite FTS5 + fzf</code></li><li>先做 <code>ccr index / ccr search / ccr open / ccr recent</code></li><li>每个 session 自动补一行标题、2-3 条 snippet、首个 user 问题、时间、项目、分支</li><li>不先做云同步、向量检索、服务端、重 UI</li></ul><p>一句话产品哲学：</p><blockquote><p>不是管理 session，而是把“想不起 ID 的旧上下文”在 3 秒内找回来。</p></blockquote><h2 id="approaches-considered">Approaches Considered</h2><h3 id="approach-a-直接扫-jsonl-fzf">Approach A: 直接扫 JSONL + fzf</h3><p><strong>Summary</strong> 每次搜索时直接扫描 <code>~/.claude/projects/*<em>/</em>.jsonl</code>，用 shell/Python 提取文本，再喂给 <code>fzf</code> 展示和预览。</p><p><strong>Effort</strong> S</p><p><strong>Risk</strong> Low</p><p><strong>Pros</strong></p><ul><li>最快出结果，半天内可做出可用版</li><li>架构最薄，最容易验证真实需求</li><li>调试简单，直接面对源数据</li></ul><p><strong>Cons</strong></p><ul><li>数据量再大后性能和排序质量会劣化</li><li>很多预览能力会被 shell 拼接拖垮</li><li>后续加筛选、高亮、聚类时容易变脆</li></ul><p><strong>Reuses</strong></p><ul><li>本地 JSONL 结构</li><li><code>fzf</code> 交互模型</li><li>shell / Python 文本处理</li></ul><h3 id="approach-b-sqlite-fts-fzf-预览器">Approach B: SQLite FTS + fzf 预览器</h3><p><strong>Summary</strong> 先把会话和消息索引进本地 SQLite，利用 FTS5 做检索、snippet 和排序，用 <code>fzf</code> 负责选择，用预览窗口负责“认出来”。</p><p><strong>Effort</strong> M</p><p><strong>Risk</strong> Medium</p><p><strong>Pros</strong></p><ul><li>最平衡：既保留终端搜索体验，又有稳定索引底座</li><li>能自然支持 session 卡片化、命中片段、高亮、过滤</li><li>后续要升级成更完整 TUI 也不用推倒重来</li></ul><p><strong>Cons</strong></p><ul><li>第一版需要设计索引 schema 和增量更新</li><li>复杂度明显高于直接扫文件</li><li>如果抽取标题/摘要规则差，预览价值会下降</li></ul><p><strong>Reuses</strong></p><ul><li>本地 JSONL 原始数据</li><li>SQLite FTS5</li><li><code>fzf</code> 选择器</li><li>终端 preview 机制</li></ul><h3 id="approach-c-session-卡片快切器-按需深搜">Approach C: Session 卡片快切器 + 按需深搜</h3><p><strong>Summary</strong> 先把每个 session 变成一张“历史卡片”：标题、时间、项目、首问、热词、最近活跃。默认浏览这些卡片，只有必要时才进入全文深搜。</p><p><strong>Effort</strong> M</p><p><strong>Risk</strong> Medium</p><p><strong>Pros</strong></p><ul><li>最像桌面侧边栏，产品感强</li><li>对“记得场景，不记得关键词”特别友好</li><li>很适合 recent/hot sessions 场景</li></ul><p><strong>Cons</strong></p><ul><li>过度依赖标题和摘要抽取质量</li><li>全文深搜能力前期可能不如 Approach B</li><li>容易在卡片表现层花太多时间</li></ul><p><strong>Reuses</strong></p><ul><li>JSONL 元数据</li><li>标题/摘要抽取逻辑</li><li>终端列表浏览模式</li></ul><h2 id="recommended-approach">Recommended Approach</h2><p>选 <strong>Approach B: SQLite FTS + fzf 预览器</strong>。</p><p>原因：</p><ul><li>它最贴合用户已经选定的 <code>fzf</code> / TUI 搜索体验</li><li>它能同时解决“找得到”和“认得出”两个核心问题</li><li>它不会像 Approach A 一样很快撞上性能和结构上限</li><li>它也不会像 Approach C 一样过早把赌注压在卡片抽取质量上</li></ul><p>一句话：<strong>B 是最稳主线，既能周末做出原型，又能长成真正好用的工具。</strong></p><h2 id="architecture-sketch">Architecture Sketch</h2><pre class="code-block mermaid"><code>flowchart LR
+    A[~/.claude/projects/**/*.jsonl] --&gt; B[Indexer]
+    B --&gt; C[(SQLite / FTS5)]
+    C --&gt; D[Search Query]
+    D --&gt; E[fzf 列表]
+    E --&gt; F[Preview 窗口]
+    E --&gt; G[Open / Copy / Resume]</code></pre><pre class="code-block mermaid"><code>classDiagram
+    class Session {
+      session_id
+      project_path
+      cwd
+      git_branch
+      started_at
+      last_active_at
+      title
+      summary
+      first_user_prompt
+      message_count
+    }
+
+    class Message {
+      id
+      session_id
+      ts
+      role
+      type
+      content
+    }
+
+    class SearchIndex {
+      FTS5 content
+      snippets
+      ranking
+    }
+
+    Session &quot;1&quot; --&gt; &quot;many&quot; Message
+    Message --&gt; SearchIndex</code></pre><h2 id="core-design">Core Design</h2><h3 id="v1-数据边界">V1 数据边界</h3><ul><li>只索引 <code>~/.claude/projects/*<em>/</em>.jsonl</code></li><li>明确排除 <code>~/.claude/history.jsonl</code></li><li>只读本地文件，不写回原始 transcript</li><li>只支持当前机器已有历史，不做跨设备同步</li></ul><h3 id="索引落盘路径">索引落盘路径</h3><ul><li>索引目录：<code>~/.cache/ccr/</code></li><li>主数据库：<code>~/.cache/ccr/index.db</code></li><li>锁文件：<code>~/.cache/ccr/index.lock</code></li><li>诊断元数据：<code>~/.cache/ccr/index.meta.json</code></li><li>原始 transcript 保持在 <code>~/.claude/projects/</code>，索引层不回写源数据</li></ul><h3 id="sqlite-schema">SQLite schema</h3><p><code>sessions</code></p><ul><li><code>session_id</code> TEXT PRIMARY KEY</li><li><code>project_slug</code> TEXT</li><li><code>project_path</code> TEXT</li><li><code>cwd</code> TEXT</li><li><code>git_branch</code> TEXT</li><li><code>started_at</code> TEXT</li><li><code>last_active_at</code> TEXT</li><li><code>title</code> TEXT</li><li><code>summary</code> TEXT</li><li><code>first_user_prompt</code> TEXT</li><li><code>message_count</code> INTEGER</li><li><code>source_file</code> TEXT</li><li><code>file_mtime</code> INTEGER</li></ul><p><code>messages</code></p><ul><li><code>id</code> INTEGER PRIMARY KEY</li><li><code>session_id</code> TEXT</li><li><code>ts</code> TEXT</li><li><code>role</code> TEXT</li><li><code>msg_type</code> TEXT</li><li><code>content</code> TEXT</li><li><code>ordinal</code> INTEGER</li></ul><p><code>fts_messages</code></p><ul><li>FTS5 虚表，索引 <code>content</code></li><li>通过 <code>session_id</code> 和 <code>messages.id</code> 回查原消息</li></ul><p><code>meta</code></p><ul><li><code>schema_version</code> INTEGER</li><li><code>tool_version</code> TEXT</li><li><code>built_at</code> TEXT</li><li><code>source_root</code> TEXT</li></ul><h3 id="抽取规则">抽取规则</h3><ul><li><code>title</code>：默认取首个非空 user 问题；若首问只是命令回显或系统噪音，则取后续第一个有语义问题的 user 文本</li><li><code>summary</code>：取前 3 条有效 user 消息和前 2 条有效 assistant 消息，拼接后截断到 200 字符</li><li><code>snippet</code>：由 FTS 命中片段生成，不预先全库生成</li><li><code>first_user_prompt</code>：保留未压缩首个有效 user 文本，供 preview 直接显示</li><li><code>有效 user 文本</code>：排除空内容、<code>&lt;bash-stdout&gt;</code>、<code>&lt;bash-stderr&gt;</code>、hook 成功回显、纯命令噪音</li><li>预览默认隐藏本地命令回显、hook 元信息、空内容记录</li></ul><h3 id="排序与召回">排序与召回</h3><ul><li>第一层过滤：<code>project_slug / cwd / git_branch / 时间</code></li><li>第二层召回：FTS5 命中消息</li><li>排序公式（V1）：<code>score = bm25 <em> 0.7 + recency_boost </em> 0.2 + hit_count_boost * 0.1</code></li><li><code>最近活跃</code>：取 session 最后一条消息时间戳</li><li>列表项必须展示：<code>title / last_active_at / project_slug / git_branch</code></li><li>preview 至少展示：<code>first_user_prompt / snippet / source_file / session_id</code></li></ul><h3 id="命令层与交互动作">命令层与交互动作</h3><p>Shell 子命令：</p><ul><li><code>ccr index</code></li><li><code>ccr search &lt;query&gt;</code></li><li><code>ccr open &lt;session-id&gt;</code></li></ul><p><code>fzf</code> 内交互动作：</p><ul><li><code>Enter</code>：执行 <code>claude -r &lt;session-id&gt;</code></li><li><code>Ctrl-Y</code>：复制 <code>session-id</code></li><li><code>Ctrl-O</code>：执行 <code>open &lt;source-file&gt;</code></li><li><code>Ctrl-R</code>：刷新 preview</li></ul><h3 id="更新策略与异常路径">更新策略与异常路径</h3><ul><li>V1 默认 <code>ccr index</code> 全量建索引</li><li>V1.1 再加按 <code>file_mtime</code> 的增量更新</li><li>schema version 一致：复用现有索引</li><li>schema version 不一致：删除旧索引并全量重建，不做 migration 脚本</li><li>遇到损坏 JSONL 行：跳过该行并记录 warning，不中断整次索引</li><li>遇到超大 session：按消息流式读取，不一次性载入全部文本</li><li>数据库损坏：删除索引库并提示用户重新执行 <code>ccr index</code></li><li>缺少 <code>fzf</code>：CLI 退出并提示安装依赖，不降级成另一套交互</li><li>权限异常：显示失败文件路径和系统错误，不吞错</li><li><code>resume</code> 动作直接执行 <code>claude -r &lt;session_id&gt;</code>；若 Claude CLI 返回错误，则把完整命令打印给用户手动重试</li><li><code>recent / hot sessions</code> 明确降到 V1.1</li></ul><h3 id="平台约束">平台约束</h3><ul><li>V1 先支持 macOS</li><li><code>open</code> 动作用系统 <code>open</code></li><li><code>copy</code> 动作用 <code>pbcopy</code></li><li>Linux / Windows 动作映射留到后续版本</li></ul><h3 id="状态矩阵">状态矩阵</h3><div class="table-wrap"><table><thead><tr><th>场景</th><th>期望行为</th></tr></thead><tbody><tr><td>索引库不存在</td><td>提示先运行 <code>ccr index</code></td></tr><tr><td>查询无结果</td><td>列表为空并显示 <code>No matches</code></td></tr><tr><td>JSONL 某行损坏</td><td>跳过该行，索引完成后汇总 warning</td></tr><tr><td>数据库损坏</td><td>提示重建索引，不继续查询</td></tr><tr><td>未安装 <code>fzf</code></td><td>直接报错并退出</td></tr><tr><td>Claude CLI 不可用</td><td>禁用 resume 动作，并提示安装/检查 <code>claude</code> 命令</td></tr><tr><td>原文件已不存在</td><td>preview 显示索引元数据，并提示源文件缺失</td></tr></tbody></table></div><h2 id="terminal-ux-sketch">Terminal UX Sketch</h2><pre class="code-block text"><code>&gt; ccr search redis timeout
+
+┌ Search: redis timeout ──────────────────────────────────────────────┐
+│ 2026-05-05 14:32  cc-sessions   master   Redis timeout 那次排查      │
+│ 2026-05-02 09:18  AutoAgent     feat-x   agent runtime 超时问题      │
+│ 2026-04-28 22:41  AreYouReady   main     cache + retry 讨论          │
+├──────────────────────────────────────────────────────────────────────┤
+│ 项目: cc-sessions                                                     │
+│ 分支: master                                                          │
+│ 首问: “想在终端实现一个快捷浏览 claude code 历史对话的工具”           │
+│ 命中: redis / timeout / 恢复 / session                               │
+│ 片段: ...不知道想找的对话 session id 是什么...                        │
+│ 动作: Enter 继续会话  Ctrl-Y 复制ID  Ctrl-O 打开原文件  Ctrl-R 刷新预览  │
+└──────────────────────────────────────────────────────────────────────┘</code></pre><h2 id="open-questions">Open Questions</h2><ol><li>标题抽取是否要允许“更晚但更像标题”的 user 问题覆盖首问结果，还是坚持首问优先？</li><li>增量索引是否值得放进 V1.1，还是继续让 <code>ccr index</code> 保持显式全量重建？</li><li>preview 默认隐藏噪音后，是否还需要提供“显示原始 transcript”切换键？</li></ol><h2 id="test-matrix">Test Matrix</h2><ol><li>正常索引</li><p>- 约 199 个 sessions 能完整扫描 - <code>sessions</code> / <code>messages</code> 计数和源数据大体一致</p></ol><ol><li>坏 JSONL</li><p>- 单行损坏不会中断索引 - warning 包含文件路径和行号</p></ol><ol><li>噪音过滤</li><p>- <code>&lt;bash-stdout&gt;</code> / <code>&lt;bash-stderr&gt;</code> / hook 回显不进入 title 和 summary 主视图</p></ol><ol><li>交互动作</li><p>- <code>Enter</code> 真执行 <code>claude -r &lt;session-id&gt;</code> - <code>Ctrl-Y</code> 真复制 session ID - <code>Ctrl-O</code> 真打开原文件</p></ol><ol><li>依赖缺失</li><p>- 无 <code>fzf</code> 时清楚报错 - 无 <code>claude</code> 时禁用 resume 并清楚报错</p></ol><ol><li>性能</li><p>- 首轮全量建索引目标 &lt; 5s - 已建索引查询目标 &lt; 300ms</p></ol><h2 id="success-criteria">Success Criteria</h2><ul><li>在约 200 个 sessions、19 个项目数据规模下，首轮全量建索引目标小于 5 秒，已建索引后的查询结果在 300ms 内返回</li><li>用户无须知道 session ID，也能在 3-10 秒内找回目标历史对话</li><li>列表移动 1-2 次内，preview 足够让用户认出目标 session</li><li>V1 明确定义并实现 3 个动作：直接继续 session、打开原始文件、复制 session ID</li><li>损坏 JSONL 行不会让整次索引失败，CLI 会给出 warning 和跳过统计</li></ul><h2 id="distribution-plan">Distribution Plan</h2><h3 id="phase-1-原型">Phase 1: 原型</h3><ul><li>做成 Python CLI，命令入口暂定 <code>ccr</code></li><li>本地开发安装方式：<code>uv tool install -e .</code> 或 <code>pipx install -e .</code></li><li>只服务当前机器上已有 Claude Code 历史</li><li>目标是可用，不处理 PyPI 发布和跨机器分发</li></ul><h3 id="phase-2-可分享版本">Phase 2: 可分享版本</h3><ul><li>整理成独立仓库或当前仓库子目录</li><li>提供 <code>pyproject.toml</code> entrypoint</li><li>可选发布到 PyPI，支持 <code>uv tool install ccr</code> / <code>pipx install ccr</code></li><li>如果不发 PyPI，至少提供 GitHub Release + 一键安装脚本</li></ul><h3 id="cicd">CI/CD</h3><ul><li>GitHub Actions 跑 lint / test / 构建检查</li><li>Phase 2 再加 tag 发布 Python 包或 Release artifact</li></ul><h2 id="next-steps">Next Steps</h2><ol><li>定义 SQLite schema：<code>sessions</code>、<code>messages</code>、<code>fts_messages</code></li><li>做索引器：扫描 JSONL，抽 session 元数据，落 FTS5</li><li>做搜索入口：query → SQL/FTS → 结果列表</li><li>接上 <code>fzf</code>：主列表 + preview 窗口</li><li>实现动作：继续 session、打开原始文件、复制 session ID</li><li>调标题/摘要/snippet 抽取，让“认出来”足够快</li><li>用当前 199 个 sessions 做真实数据压测</li></ol><h2 id="reviewer-concerns">Reviewer Concerns</h2><p>前三个 reviewer concern 已收口并写回文档：</p><ul><li>索引库默认落到 <code>~/.cache/ccr/</code></li><li>schema version 不一致时直接重建，不做 migration</li><li>测试矩阵已补到文档</li></ul><p>当前无阻断性 concern。剩余问题只属于实现期微调，不影响按此文档开工。</p><h2 id="what-i-noticed-about-how-you-think">What I noticed about how you think</h2><ul><li>你不是在抽象地聊“聊天记录管理”，你直接给出真实痛点：<strong>“有时候也不知道想找的对话 session id 是什么”</strong>。这说明你要解决的是实际摩擦，不是概念产品。</li><li>你没有追求花哨 GUI，而是明确说想在<strong>终端</strong>里解决，这让方向天然更聚焦，也更符合你真实工作流。</li><li>当解释清楚 TUI 是什么后，你很快选了 <strong>“TUI 交互搜索（fzf 风格）”</strong>，说明你偏好高频、低摩擦、键盘优先体验。</li><li>你愿意先让我们查存储结构、再看外部方案、再拿 Codex 反对意见，说明你不是急着拍脑袋做，而是在找更稳主线。</li></ul>
+        <p class="footer-note">来源：/Users/nichengbiao/.gstack/projects/cc-sessions/master-autoplan-restore-20260506-213505.md</p>
+      </main>
+    </div>
+  </div>
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      const mermaidBlocks = Array.from(document.querySelectorAll('pre.code-block.mermaid'));
+      const diagrams = mermaidBlocks.map((block, index) => {
+        const source = (block.querySelector('code')?.textContent || '').trim();
+        const figure = document.createElement('figure');
+        figure.className = 'diagram-card';
+
+        const head = document.createElement('div');
+        head.className = 'diagram-head';
+
+        const title = document.createElement('div');
+        title.className = 'diagram-title';
+        title.textContent = `图表 ${index + 1} · Mermaid`;
+
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'diagram-toggle';
+        toggle.textContent = '显示源码';
+
+        head.append(title, toggle);
+
+        const host = document.createElement('div');
+        host.className = 'mermaid-host';
+        host.textContent = '图表渲染中…';
+
+        const error = document.createElement('p');
+        error.className = 'diagram-error';
+        error.hidden = true;
+
+        const sourcePre = document.createElement('pre');
+        sourcePre.className = 'diagram-source is-hidden';
+        sourcePre.textContent = source;
+
+        toggle.addEventListener('click', function () {
+          const nextHidden = !sourcePre.classList.contains('is-hidden');
+          sourcePre.classList.toggle('is-hidden', nextHidden);
+          toggle.textContent = nextHidden ? '显示源码' : '隐藏源码';
+        });
+
+        figure.append(head, host, error, sourcePre);
+        block.replaceWith(figure);
+        return { source, host, error, sourcePre, toggle, index };
+      });
+
+      if (diagrams.length) {
+        try {
+          const mermaidModule = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+          const mermaid = mermaidModule.default;
+          const darkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: darkMode ? 'dark' : 'default',
+            securityLevel: 'loose',
+            flowchart: { useMaxWidth: true, htmlLabels: true },
+            sequence: { useMaxWidth: true },
+            themeVariables: {
+              fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif'
+            }
+          });
+
+          for (const diagram of diagrams) {
+            try {
+              const { svg, bindFunctions } = await mermaid.render(`mermaid-diagram-${diagram.index}`, diagram.source);
+              diagram.host.innerHTML = svg;
+              if (bindFunctions) bindFunctions(diagram.host);
+            } catch (error) {
+              diagram.host.textContent = '';
+              diagram.error.hidden = false;
+              diagram.error.textContent = 'Mermaid 已加载，但这张图渲染失败。下面保留源码。';
+              diagram.sourcePre.classList.remove('is-hidden');
+              diagram.toggle.textContent = '隐藏源码';
+            }
+          }
+        } catch (error) {
+          for (const diagram of diagrams) {
+            diagram.host.textContent = '';
+            diagram.error.hidden = false;
+            diagram.error.textContent = 'Mermaid 运行时加载失败。下面保留源码。';
+            diagram.sourcePre.classList.remove('is-hidden');
+            diagram.toggle.textContent = '隐藏源码';
+          }
+        }
+      }
+
+      const doc = document.querySelector('.doc');
+      const headings = Array.from(doc.querySelectorAll('h2, h3'));
+
+      function isHeading(node) {
+        return node && node.nodeType === 1 && /H[23]/.test(node.tagName);
+      }
+
+      headings.forEach((heading) => {
+        if (heading.dataset.foldReady === '1') return;
+        heading.dataset.foldReady = '1';
+        const level = Number(heading.tagName.substring(1));
+        const wrapper = document.createElement('section');
+        wrapper.className = `foldable foldable-l${level}`;
+        heading.parentNode.insertBefore(wrapper, heading);
+        wrapper.appendChild(heading);
+
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'fold-toggle';
+        toggle.textContent = '折叠';
+        heading.classList.add('doc-heading');
+        heading.appendChild(toggle);
+
+        const body = document.createElement('div');
+        body.className = 'collapsible-body';
+        let next = wrapper.nextSibling;
+        while (next) {
+          const current = next;
+          next = current.nextSibling;
+          if (isHeading(current) && Number(current.tagName.substring(1)) <= level) break;
+          body.appendChild(current);
+        }
+        wrapper.appendChild(body);
+
+        const setCollapsed = (collapsed) => {
+          wrapper.classList.toggle('folded', collapsed);
+          body.classList.toggle('is-collapsed', collapsed);
+          toggle.textContent = collapsed ? '展开' : '折叠';
+          toggle.setAttribute('aria-expanded', String(!collapsed));
+        };
+
+        toggle.addEventListener('click', function () {
+          setCollapsed(!body.classList.contains('is-collapsed'));
+        });
+
+        wrapper._setCollapsed = setCollapsed;
+      });
+
+      const sections = Array.from(doc.querySelectorAll('.foldable'));
+      document.querySelector('[data-action="expand-all"]')?.addEventListener('click', () => {
+        sections.forEach(sec => sec._setCollapsed && sec._setCollapsed(false));
+      });
+      document.querySelector('[data-action="collapse-h2"]')?.addEventListener('click', () => {
+        sections.forEach(sec => sec._setCollapsed && sec._setCollapsed(sec.classList.contains('foldable-l2')));
+      });
+      document.querySelector('[data-action="collapse-h3"]')?.addEventListener('click', () => {
+        sections.forEach(sec => sec._setCollapsed && sec._setCollapsed(sec.classList.contains('foldable-l3')));
+      });
+    });
+  </script>
+</body>
+</html>
