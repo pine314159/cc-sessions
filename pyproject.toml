@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ccr"
+version = "0.1.0"
+description = "Claude Code terminal history browser"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+ccr = "ccr.cli:entrypoint"
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
