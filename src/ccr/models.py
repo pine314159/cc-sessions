@@ -48,6 +48,7 @@ class SearchHit:
     why_matched: str
     snippet: str
     source_file: str
+    first_user_prompt: str | None = None
 
 
 @dataclass(frozen=True)

@@ -32,6 +32,7 @@ def build_fzf_command(query: str | None) -> list[str]:
         "--ansi",
         "--delimiter=\t",
         "--with-nth=1,2,3,4",
+        "--preview-window=right:50%:wrap",
         f"--preview={preview}",
         "--expect=enter,ctrl-y,ctrl-o",
         (

@@ -69,11 +69,11 @@ def _clean_snippet(text: str | None) -> str:
 
 
 def _row_to_hit(
-    row: tuple[str, str | None, str, str | None, str | None, str | None, str],
+    row: tuple[str, str | None, str, str | None, str | None, str | None, str, str | None],
     *,
     why_matched: str,
 ) -> SearchHit:
-    session_id, title, project_slug, git_branch, last_active_at, snippet, source_file = row
+    session_id, title, project_slug, git_branch, last_active_at, snippet, source_file, first_user_prompt = row
     return SearchHit(
         session_id=session_id,
         title=title or "(untitled)",
@@ -83,6 +83,7 @@ def _row_to_hit(
         why_matched=why_matched,
         snippet=_clean_snippet(snippet),
         source_file=source_file,
+        first_user_prompt=first_user_prompt,
     )
 
 
@@ -130,7 +131,8 @@ def search_sessions(
                     s.git_branch,
                     s.last_active_at,
                     COALESCE(ranked.snippet, s.summary, s.first_user_prompt, ''),
-                    s.source_file
+                    s.source_file,
+                    s.first_user_prompt
                 FROM ranked
                 JOIN sessions s ON s.session_id = ranked.session_id
                 WHERE ranked.rank = 1
@@ -161,7 +163,8 @@ def search_sessions(
                     s.git_branch,
                     s.last_active_at,
                     COALESCE(s.summary, s.first_user_prompt, ''),
-                    s.source_file
+                    s.source_file,
+                    s.first_user_prompt
                 FROM sessions s
                 WHERE (? IS NULL OR s.project_slug = ?)
                   AND (? IS NULL OR s.git_branch = ?)
@@ -203,7 +206,8 @@ def get_hit_by_session_id(paths: Paths, session_id: str) -> SearchHit:
                 s.git_branch,
                 s.last_active_at,
                 COALESCE(s.summary, s.first_user_prompt, ''),
-                s.source_file
+                s.source_file,
+                s.first_user_prompt
             FROM sessions s
             WHERE s.session_id = ?
             """,
@@ -216,11 +220,19 @@ def get_hit_by_session_id(paths: Paths, session_id: str) -> SearchHit:
     return _row_to_hit(row, why_matched=_build_why_matched(session_id=session_id))
 
 
+def _preview_value(value: str | None) -> str:
+    return value if value else "-"
+
+
 def build_preview_text(
     *,
+    title: str | None = None,
     why_matched: str,
-    first_user_prompt: str,
-    snippet: str,
+    first_user_prompt: str | None = None,
+    snippet: str | None = None,
+    project_slug: str | None = None,
+    git_branch: str | None = None,
+    last_active_at: str | None = None,
     source_file: str,
     session_id: str,
     source_root: "str | Path",
@@ -228,22 +240,50 @@ def build_preview_text(
 ) -> str:
     from pathlib import Path
 
-    lines = [
-        "Why matched",
-        why_matched,
-        "First user prompt",
-        first_user_prompt,
-        "Snippet",
-        snippet,
-        "Source",
-        source_file,
-        "Session",
-        session_id,
-    ]
+    lines: list[str] = []
+
+    # 1. Title
+    lines.append("Title")
+    lines.append(_preview_value(title))
+    lines.append("")
+
+    # 2. Why matched
+    lines.append("Why matched")
+    lines.append(_preview_value(why_matched))
+    lines.append("")
+
+    # 3. First user prompt
+    lines.append("First user prompt")
+    lines.append(_preview_value(first_user_prompt))
+    lines.append("")
+
+    # 4. Snippet
+    lines.append("Snippet")
+    lines.append(_preview_value(snippet))
+    lines.append("")
+
+    # 5. Meta (project / branch / last_active_at)
+    lines.append("Meta")
+    lines.append(f"project: {_preview_value(project_slug)}")
+    lines.append(f"branch: {_preview_value(git_branch)}")
+    lines.append(f"last_active_at: {_preview_value(last_active_at)}")
+    lines.append("")
+
+    # 6. Source
+    lines.append("Source")
+    lines.append(_preview_value(source_file))
+    lines.append("")
+
+    # 7. Session
+    lines.append("Session")
+    lines.append(_preview_value(session_id))
+
     if raw:
+        lines.append("")
         lines.append("Raw transcript")
         raw_content = _read_raw_transcript(source_file, source_root=source_root)
         lines.append(raw_content)
+
     return "\n".join(lines)
 
 

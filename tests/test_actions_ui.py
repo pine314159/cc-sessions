@@ -19,6 +19,7 @@ def _make_hit(*, session_id: str = SESSION_ID, source_file: str = "/tmp/demo/ses
         why_matched='matched query "redis timeout"',
         snippet="redis timeout in prod",
         source_file=source_file,
+        first_user_prompt="想找 redis timeout 那次",
     )
 
 
@@ -104,6 +105,7 @@ def test_build_fzf_command_contains_preview_bindings_and_query() -> None:
     assert any("ctrl-t" in arg and "--raw" in arg for arg in command)
     assert any("ctrl-r:refresh-preview" in arg for arg in command)
     assert "--query=redis timeout" in command
+    assert "--preview-window=right:50%:wrap" in command
 
 
 def test_cli_open_uses_session_lookup_and_open_source_file(tmp_path, monkeypatch) -> None:
@@ -289,9 +291,13 @@ def test_cli_preview_uses_session_lookup_and_build_preview_text(tmp_path, monkey
     assert capsys.readouterr().out.strip() == "preview payload"
     assert calls == [
         {
+            "title": hit.title,
             "why_matched": hit.why_matched,
-            "first_user_prompt": hit.title,
+            "first_user_prompt": hit.first_user_prompt,
             "snippet": hit.snippet,
+            "project_slug": hit.project_slug,
+            "git_branch": hit.git_branch,
+            "last_active_at": hit.last_active_at,
             "source_file": hit.source_file,
             "session_id": hit.session_id,
             "source_root": paths.source_root,

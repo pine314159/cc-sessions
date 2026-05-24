@@ -1,3 +1,8 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 from ccr.cli import build_parser, main
 
 
@@ -18,6 +23,25 @@ def test_build_parser_has_expected_commands() -> None:
 def test_main_without_args_returns_zero_and_prints_help(capsys) -> None:
     assert main([]) == 0
     assert "usage: ccr" in capsys.readouterr().out
+
+
+def test_python_m_ccr_cli_runs_entrypoint() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    env = os.environ.copy()
+    extra_paths = [str(repo_root / "src"), str(repo_root)]
+    existing = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = os.pathsep.join(extra_paths + ([existing] if existing else []))
+
+    result = subprocess.run(
+        [sys.executable, "-m", "ccr.cli"],
+        text=True,
+        capture_output=True,
+        check=False,
+        env=env,
+    )
+
+    assert result.returncode == 0
+    assert "usage: ccr" in result.stdout
 
 
 # ---------------------------------------------------------------------------

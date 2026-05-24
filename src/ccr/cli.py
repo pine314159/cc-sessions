@@ -109,9 +109,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         print(
             build_preview_text(
+                title=hit.title,
                 why_matched=hit.why_matched,
-                first_user_prompt=hit.title,
+                first_user_prompt=hit.first_user_prompt,
                 snippet=hit.snippet,
+                project_slug=hit.project_slug,
+                git_branch=hit.git_branch,
+                last_active_at=hit.last_active_at,
                 source_file=hit.source_file,
                 session_id=hit.session_id,
                 source_root=paths.source_root,
@@ -124,3 +128,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def entrypoint() -> None:
     raise SystemExit(main())
+
+
+if __name__ == "__main__":
+    entrypoint()

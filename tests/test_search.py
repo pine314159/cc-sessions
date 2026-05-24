@@ -129,6 +129,7 @@ def test_get_hit_by_session_id_returns_preview_friendly_hit(tmp_path) -> None:
     assert hit.why_matched == "selected session_id=sess-1"
     assert "redis timeout in prod" in hit.snippet
     assert hit.source_file.endswith("session-1.jsonl")
+    assert hit.first_user_prompt == "redis timeout in prod"
 
 
 # ---------------------------------------------------------------------------
@@ -140,9 +141,13 @@ def test_build_preview_text_no_raw_omits_raw_section(tmp_path) -> None:
     source_root = tmp_path / "projects"
     source_root.mkdir()
     preview = build_preview_text(
+        title="redis timeout in prod",
         why_matched='matched query "redis timeout"; project_slug=demo',
         first_user_prompt="想找 redis timeout 那次",
         snippet="redis timeout in prod",
+        project_slug="demo",
+        git_branch="master",
+        last_active_at="2026-05-10T10:10:05Z",
         source_file=str(source_root / "session.jsonl"),
         session_id="sess-1",
         source_root=source_root,
@@ -150,7 +155,30 @@ def test_build_preview_text_no_raw_omits_raw_section(tmp_path) -> None:
     )
 
     lines = preview.splitlines()
-    assert lines[0] == "Why matched"
+    # Sections in order: Title, Why matched, First user prompt, Snippet, Meta, Source, Session
+    assert "Title" in preview
+    assert "redis timeout in prod" in preview
+    assert "Why matched" in preview
+    assert 'matched query "redis timeout"' in preview
+    assert "First user prompt" in preview
+    assert "想找 redis timeout 那次" in preview
+    assert "Snippet" in preview
+    assert "Meta" in preview
+    assert "demo" in preview
+    assert "master" in preview
+    assert "2026-05-10T10:10:05Z" in preview
+    assert "Source" in preview
+    assert "Session" in preview
+    assert "sess-1" in preview
+    # Sections appear in the correct order
+    title_pos = preview.index("Title")
+    why_pos = preview.index("Why matched")
+    prompt_pos = preview.index("First user prompt")
+    snippet_pos = preview.index("Snippet")
+    meta_pos = preview.index("Meta")
+    source_pos = preview.index("Source")
+    session_pos = preview.index("Session")
+    assert title_pos < why_pos < prompt_pos < snippet_pos < meta_pos < source_pos < session_pos
     assert "Raw transcript" not in preview
     assert "Source file missing" not in preview
 
@@ -168,9 +196,13 @@ def test_build_preview_text_raw_shows_real_file_content(tmp_path) -> None:
     source_file.write_text('{"line": 1}\n{"line": 2}\n', encoding="utf-8")
 
     preview = build_preview_text(
+        title="hello",
         why_matched="selected session_id=sess-1",
         first_user_prompt="hello",
         snippet="hello",
+        project_slug=None,
+        git_branch=None,
+        last_active_at=None,
         source_file=str(source_file),
         session_id="sess-1",
         source_root=source_root,
@@ -178,7 +210,7 @@ def test_build_preview_text_raw_shows_real_file_content(tmp_path) -> None:
     )
 
     lines = preview.splitlines()
-    assert lines[0] == "Why matched"
+    assert lines[0] == "Title"
     assert "Raw transcript" in preview
     assert '{"line": 1}' in preview
     assert '{"line": 2}' in preview
@@ -194,9 +226,13 @@ def test_build_preview_text_raw_shows_fallback_when_source_missing(tmp_path) -> 
     source_root.mkdir()
 
     preview = build_preview_text(
+        title="hello",
         why_matched="selected session_id=sess-1",
         first_user_prompt="hello",
         snippet="hello",
+        project_slug=None,
+        git_branch=None,
+        last_active_at=None,
         source_file=str(source_root / "nonexistent.jsonl"),
         session_id="sess-1",
         source_root=source_root,
@@ -204,7 +240,7 @@ def test_build_preview_text_raw_shows_fallback_when_source_missing(tmp_path) -> 
     )
 
     lines = preview.splitlines()
-    assert lines[0] == "Why matched"
+    assert lines[0] == "Title"
     assert "Source file missing" in preview
 
 
@@ -218,9 +254,13 @@ def test_build_preview_text_raw_rejects_escape_path(tmp_path) -> None:
     source_root.mkdir()
 
     preview = build_preview_text(
+        title="hello",
         why_matched="selected session_id=sess-1",
         first_user_prompt="hello",
         snippet="hello",
+        project_slug=None,
+        git_branch=None,
+        last_active_at=None,
         source_file="/etc/passwd",
         session_id="sess-1",
         source_root=source_root,
@@ -228,7 +268,7 @@ def test_build_preview_text_raw_rejects_escape_path(tmp_path) -> None:
     )
 
     # Must not crash, must not expose /etc/passwd content
-    assert "Why matched" in preview
+    assert "Title" in preview
     assert "outside source root" in preview
 
 
@@ -248,7 +288,7 @@ def test_cli_preview_uses_session_lookup(tmp_path, monkeypatch, capsys) -> None:
     assert main(["_preview", "sess-1", "--raw"]) == 0
 
     output = capsys.readouterr().out
-    assert output.splitlines()[0] == "Why matched"
+    assert output.splitlines()[0] == "Title"
     assert "selected session_id=sess-1" in output
     assert "Raw transcript" in output
     # The source file exists and was indexed; its content should appear
